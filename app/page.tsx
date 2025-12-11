@@ -4,7 +4,7 @@
  * Main dashboard page for the email inbox application
  */
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '@/lib/context';
 import { EmailAccount } from '@/lib/storage';
 import AddAccountForm from '@/components/AddAccountForm';
@@ -34,6 +34,12 @@ export default function Home() {
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState<EmailAccount | null>(null);
   const [importExportOpen, setImportExportOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  // Ensure component only renders on client to prevent SSR issues
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const handleSetPassphrase = () => {
     if (passphraseInput.trim()) {
@@ -46,6 +52,15 @@ export default function Home() {
     setSelectedAccount(account);
     setView('account');
   };
+
+  // Prevent hydration mismatch by not rendering until mounted
+  if (!mounted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4 bg-background">
+        <div className="text-muted-foreground">Loading...</div>
+      </div>
+    );
+  }
 
   if (!passphrase) {
     return (

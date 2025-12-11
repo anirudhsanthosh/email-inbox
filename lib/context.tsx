@@ -21,31 +21,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [passphrase, setPassphraseState] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<EmailAccount[]>([]);
 
-  // Load accounts on mount
-  useEffect(() => {
-    refreshAccounts();
-  }, []);
-
   const refreshAccounts = useCallback(async () => {
     const all = await getAllAccounts();
     setAccounts(all);
   }, []);
 
+  // Load accounts on mount (client-side only)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      refreshAccounts();
+    }
+  }, [refreshAccounts]);
+
   const setPassphrase = useCallback((phrase: string | null) => {
     setPassphraseState(phrase);
     // Store in sessionStorage for convenience (cleared on browser close)
-    if (phrase) {
-      sessionStorage.setItem('email-inbox-passphrase', phrase);
-    } else {
-      sessionStorage.removeItem('email-inbox-passphrase');
+    if (typeof window !== 'undefined') {
+      if (phrase) {
+        sessionStorage.setItem('email-inbox-passphrase', phrase);
+      } else {
+        sessionStorage.removeItem('email-inbox-passphrase');
+      }
     }
   }, []);
 
-  // Load passphrase from sessionStorage on mount
+  // Load passphrase from sessionStorage on mount (client-side only)
   useEffect(() => {
-    const stored = sessionStorage.getItem('email-inbox-passphrase');
-    if (stored) {
-      setPassphraseState(stored);
+    if (typeof window !== 'undefined') {
+      const stored = sessionStorage.getItem('email-inbox-passphrase');
+      if (stored) {
+        setPassphraseState(stored);
+      }
     }
   }, []);
 
