@@ -163,3 +163,88 @@ export async function decryptCredentials(
   return JSON.parse(credsJson);
 }
 
+/**
+ * Exports all accounts as JSON (encrypted credentials included)
+ */
+export async function exportAccounts(): Promise<string> {
+  const accounts = await getAllAccounts();
+  return JSON.stringify(accounts, null, 2);
+}
+
+/**
+ * Imports accounts from JSON
+ * Validates the structure and saves accounts
+ * Note: Accounts are imported with their encrypted credentials as-is
+ */
+export async function importAccounts(
+  jsonData: string,
+  passphrase: string
+): Promise<{ imported: number; skipped: number; errors: string[] }> {
+  let accountsToImport: EmailAccount[];
+  
+  try {
+    accountsToImport = JSON.parse(jsonData);
+  } catch (error) {
+    throw new Error('Invalid JSON format');
+  }
+
+  if (!Array.isArray(accountsToImport)) {
+    throw new Error('Expected an array of accounts');
+  }
+
+  const existingAccounts = await getAllAccounts();
+  const existingEmails = new Set(existingAccounts.map(a => a.email.toLowerCase()));
+  
+  let imported = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+
+  for (const account of accountsToImport) {
+    try {
+      // Validate account structure
+      if (!account.email || !account.encryptedCreds) {
+        errors.push(`Account missing required fields: ${account.email || 'unknown'}`);
+        continue;
+      }
+
+      // Check if account already exists (by email)
+      if (existingEmails.has(account.email.toLowerCase())) {
+        skipped++;
+        continue;
+      }
+
+      // Validate encrypted credentials can be decrypted with current passphrase
+      try {
+        await decryptCredentials(account as EmailAccount, passphrase);
+      } catch (e) {
+        errors.push(`Account ${account.email}: Credentials cannot be decrypted with current passphrase`);
+        continue;
+      }
+
+      // Create new account with imported data
+      const accountData: EmailAccount = {
+        id: crypto.randomUUID(), // Generate new ID
+        email: account.email,
+        host: account.host,
+        port: account.port,
+        protocol: account.protocol || 'imap',
+        smtpHost: account.smtpHost,
+        smtpPort: account.smtpPort,
+        smtpSecure: account.smtpSecure,
+        encryptedCreds: account.encryptedCreds, // Keep encrypted credentials as-is
+        createdAt: account.createdAt || Date.now(),
+        updatedAt: Date.now(),
+      };
+
+      const db = await getDB();
+      await db.put(STORE_NAME, accountData);
+      existingEmails.add(account.email.toLowerCase()); // Track newly imported
+      imported++;
+    } catch (error) {
+      errors.push(`Account ${account.email || 'unknown'}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  return { imported, skipped, errors };
+}
+

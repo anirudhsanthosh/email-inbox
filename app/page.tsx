@@ -16,7 +16,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Plus } from 'lucide-react';
+import { Plus, Download, MoreVertical, LogOut } from 'lucide-react';
+import ImportExportDialog from '@/components/ImportExportDialog';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
 
 type View = 'dashboard' | 'unified' | 'account' | 'send';
 
@@ -27,6 +33,7 @@ export default function Home() {
   const [passphraseInput, setPassphraseInput] = useState('');
   const [addAccountOpen, setAddAccountOpen] = useState(false);
   const [accountToEdit, setAccountToEdit] = useState<EmailAccount | null>(null);
+  const [importExportOpen, setImportExportOpen] = useState(false);
 
   const handleSetPassphrase = () => {
     if (passphraseInput.trim()) {
@@ -116,16 +123,40 @@ export default function Home() {
               >
                 Send Mail
               </Button>
-              <Button
-                onClick={() => {
-                  setPassphrase(null);
-                  setView('dashboard');
-                }}
-                variant="destructive"
-                size="sm"
-              >
-                Clear Passphrase
-              </Button>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-56 p-2" align="end">
+                  <div className="space-y-1">
+                    <Button
+                      onClick={() => {
+                        setImportExportOpen(true);
+                      }}
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start"
+                    >
+                      <Download className="mr-2 h-4 w-4" />
+                      Import/Export
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setPassphrase(null);
+                        setView('dashboard');
+                      }}
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start text-destructive hover:text-destructive"
+                    >
+                      <LogOut className="mr-2 h-4 w-4" />
+                      Clear Passphrase
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
         </div>
@@ -175,6 +206,14 @@ export default function Home() {
           }
         }}
         accountToEdit={accountToEdit}
+      />
+
+      <ImportExportDialog
+        open={importExportOpen}
+        onOpenChange={setImportExportOpen}
+        onAccountsImported={() => {
+          // Accounts will be refreshed automatically via context
+        }}
       />
     </div>
   );
