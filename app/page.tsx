@@ -16,19 +16,23 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Plus, Download, MoreVertical, LogOut } from 'lucide-react';
+import { Plus, Download, MoreVertical, LogOut, Wrench } from 'lucide-react';
 import ImportExportDialog from '@/components/ImportExportDialog';
+import PostalSetupVerifier from '@/components/PostalSetupVerifier';
+import EmailDomainVerifier from '@/components/EmailDomainVerifier';
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover';
 
-type View = 'dashboard' | 'unified' | 'account' | 'send';
+type View = 'dashboard' | 'unified' | 'account' | 'send' | 'tools';
+type ToolView = 'postal-setup' | 'email-domain' | null;
 
 export default function Home() {
   const { passphrase, setPassphrase, accounts } = useApp();
   const [view, setView] = useState<View>('dashboard');
+  const [toolView, setToolView] = useState<ToolView>(null);
   const [selectedAccount, setSelectedAccount] = useState<EmailAccount | null>(null);
   const [passphraseInput, setPassphraseInput] = useState('');
   const [addAccountOpen, setAddAccountOpen] = useState(false);
@@ -140,6 +144,40 @@ export default function Home() {
               </Button>
               <Popover>
                 <PopoverTrigger asChild>
+                  <Button variant={view === 'tools' ? 'default' : 'outline'} size="sm">
+                    <Wrench className="mr-2 h-4 w-4" />
+                    Tools
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-56 p-2" align="end">
+                  <div className="space-y-1">
+                    <Button
+                      onClick={() => {
+                        setView('tools');
+                        setToolView('postal-setup');
+                      }}
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start"
+                    >
+                      Postal Setup Verification
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setView('tools');
+                        setToolView('email-domain');
+                      }}
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start"
+                    >
+                      Email Domain Verification
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+              <Popover>
+                <PopoverTrigger asChild>
                   <Button variant="outline" size="sm">
                     <MoreVertical className="h-4 w-4" />
                   </Button>
@@ -210,6 +248,41 @@ export default function Home() {
         )}
 
         {view === 'send' && <SendMailForm />}
+
+        {view === 'tools' && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-2xl font-semibold mb-4">DNS Verification Tools</h2>
+              <div className="flex gap-2 mb-4">
+                <Button
+                  onClick={() => setToolView('postal-setup')}
+                  variant={toolView === 'postal-setup' ? 'default' : 'outline'}
+                  size="sm"
+                >
+                  Postal Setup Verification
+                </Button>
+                <Button
+                  onClick={() => setToolView('email-domain')}
+                  variant={toolView === 'email-domain' ? 'default' : 'outline'}
+                  size="sm"
+                >
+                  Email Domain Verification
+                </Button>
+              </div>
+              {toolView === 'postal-setup' && <PostalSetupVerifier />}
+              {toolView === 'email-domain' && <EmailDomainVerifier />}
+              {!toolView && (
+                <Card>
+                  <CardContent className="pt-6">
+                    <p className="text-muted-foreground text-center">
+                      Select a verification tool from above to get started.
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          </div>
+        )}
       </main>
 
       <AddAccountForm 
