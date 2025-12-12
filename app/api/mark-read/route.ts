@@ -89,19 +89,84 @@ export async function POST(request: NextRequest) {
     const mailbox = body.mailbox || 'INBOX';
     await imapConnection.openBox(mailbox);
 
+    // Convert UID to number if it's a string
+    const uidNum = typeof body.uid === 'string' ? parseInt(body.uid, 10) : body.uid;
+    
+    if (isNaN(uidNum)) {
+      await imapConnection.end();
+      return NextResponse.json(
+        { error: `Invalid UID: ${body.uid}` },
+        { status: 400 }
+      );
+    }
+
     // Mark message as read by adding the \Seen flag
-    // Use UID STORE command to add flags by UID (not sequence number)
+    // Access the underlying node-imap client and use UID STORE command directly
     await new Promise<void>((resolve, reject) => {
-      // Use uid command to operate on UIDs instead of sequence numbers
-      // Type assertion needed because node-imap types don't fully expose uid method
-      const imap = imapConnection.imap as any;
-      imap.uid('STORE', body.uid, '+FLAGS', ['\\Seen'], (err: Error | null) => {
-        if (err) {
+      // Access the underlying node-imap client
+      // imap-simple wraps node-imap, access it via the 'imap' property
+      const connectionAny = imapConnection as any;
+      
+      // Try different possible property names to access the underlying client
+      const rawImap = connectionAny.imap || connectionAny._imap || connectionAny.client;
+      
+      if (!rawImap) {
+        reject(new Error('Unable to access underlying IMAP client'));
+        return;
+      }
+      
+      // Try to use uid method directly - this is the standard way in node-imap
+      // The uid method signature is: uid(command, uid, flags, callback)
+      if (typeof rawImap.uid === 'function') {
+        rawImap.uid('STORE', uidNum, '+FLAGS', ['\\Seen'], (err: Error | null) => {
+          if (err) {
+            reject(err);
+            return;
+          }
+          resolve();
+        });
+      } else {
+        // If uid is not available, try searching for the message first to get seqno
+        // Then use addFlags
+        imapConnection.search(['ALL'], {
+          bodies: '',
+          struct: true,
+        }).then((messages) => {
+          // Find message with matching UID and get its index
+          let messageIndex = -1;
+          for (let i = 0; i < messages.length; i++) {
+            const msg = messages[i];
+            const attrs = (msg as any).attributes || {};
+            if (attrs.uid === uidNum) {
+              messageIndex = i;
+              break;
+            }
+          }
+          
+          if (messageIndex === -1) {
+            reject(new Error(`Message with UID ${uidNum} not found`));
+            return;
+          }
+          
+          // Sequence numbers in IMAP are 1-based, so index 0 = seqno 1, index 1 = seqno 2, etc.
+          const seqno = messageIndex + 1;
+          
+          // Use addFlags with sequence number
+          if (typeof rawImap.addFlags === 'function') {
+            rawImap.addFlags(seqno, ['\\Seen'], (err: Error | null) => {
+              if (err) {
+                reject(err);
+                return;
+              }
+              resolve();
+            });
+          } else {
+            reject(new Error('IMAP client does not support uid or addFlags command'));
+          }
+        }).catch((err) => {
           reject(err);
-          return;
-        }
-        resolve();
-      });
+        });
+      }
     });
 
     // Close connection before returning
