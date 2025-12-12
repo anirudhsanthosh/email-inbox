@@ -59,6 +59,9 @@ export class EmailDomainVerifier {
 		await this.verifyDomainSpfRecord();
 		await this.verifyPsrpSpfRecord();
 
+		// Verify default DKIM record (default._domainkey.<domain>)
+		await this.verifyDefaultDkimRecord();
+
 		if (this.dkimSelector) {
 			await this.verifyDkimRecord();
 		} else {
@@ -528,6 +531,58 @@ export class EmailDomainVerifier {
 		}
 
 		return warnings;
+	}
+
+	private async verifyDefaultDkimRecord() {
+		// Check for default DKIM record: default._domainkey.<domain>
+		const defaultDkimDomain = `default._domainkey.${this.domain}`;
+		const txtRecords = await this.getTxtRecords(defaultDkimDomain);
+
+		// DKIM records typically contain v=DKIM1 and p=publickey
+		const dkimRecord = txtRecords.find(
+			(txt) =>
+				txt.toLowerCase().includes("v=dkim1") ||
+				txt.includes("p="),
+		);
+
+		if (!dkimRecord) {
+			this.results.push({
+				record: `${defaultDkimDomain}`,
+				recordType: "TXT (DKIM - Default)",
+				status: "fail",
+				message: `Default DKIM record not found for ${defaultDkimDomain}`,
+				description: `Default DKIM public key record for email signing. Some email services use the 'default' selector as a fallback when no specific selector is provided. This record is on the domain (${this.domain}), not the postal hostname.`,
+				expected: `v=DKIM1; t=s; h=sha256; p=<public-key>`,
+				actual: "not found",
+			});
+			return;
+		}
+
+		// Extract public key from record
+		const recordPublicKey = this.extractPublicKey(dkimRecord);
+		const securityWarnings = this.checkDkimSecurity(dkimRecord);
+
+		// Verify record exists and check security settings
+		const hasPublicKey = !!recordPublicKey;
+
+		let message = "";
+		if (hasPublicKey && securityWarnings.length === 0) {
+			message = `Default DKIM record found with secure settings`;
+		} else if (hasPublicKey && securityWarnings.length > 0) {
+			message = `Default DKIM record found but missing security settings: ${securityWarnings.join(", ")}`;
+		} else {
+			message = `Default DKIM record found but no public key detected`;
+		}
+
+		this.results.push({
+			record: `${defaultDkimDomain}`,
+			recordType: "TXT (DKIM - Default)",
+			status: hasPublicKey ? (securityWarnings.length > 0 ? "pass" : "pass") : "fail",
+			message: message,
+			description: `Default DKIM public key record for email signing. Some email services use the 'default' selector as a fallback when no specific selector is provided. This record is on the domain (${this.domain}), not the postal hostname.${securityWarnings.length > 0 ? ` ⚠ Security warnings: ${securityWarnings.join(", ")}` : ""}`,
+			expected: `v=DKIM1; t=s; h=sha256; p=<public-key>`,
+			actual: dkimRecord,
+		});
 	}
 
 	private async verifyDkimRecord() {
