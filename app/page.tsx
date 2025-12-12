@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Plus, Download, MoreVertical, LogOut, Wrench } from 'lucide-react';
+import { Plus, Download, MoreVertical, LogOut, Wrench, ArrowUp } from 'lucide-react';
 import ImportExportDialog from '@/components/ImportExportDialog';
 import PostalSetupVerifier from '@/components/PostalSetupVerifier';
 import EmailDomainVerifier from '@/components/EmailDomainVerifier';
@@ -39,11 +39,26 @@ export default function Home() {
   const [accountToEdit, setAccountToEdit] = useState<EmailAccount | null>(null);
   const [importExportOpen, setImportExportOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   // Ensure component only renders on client to prevent SSR issues
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Handle scroll to show/hide scroll-to-top button
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 300);
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSetPassphrase = () => {
     if (passphraseInput.trim()) {
@@ -252,22 +267,24 @@ export default function Home() {
         {view === 'tools' && (
           <div className="space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold mb-4">DNS Verification Tools</h2>
-              <div className="flex gap-2 mb-4">
-                <Button
-                  onClick={() => setToolView('postal-setup')}
-                  variant={toolView === 'postal-setup' ? 'default' : 'outline'}
-                  size="sm"
-                >
-                  Postal Setup Verification
-                </Button>
-                <Button
-                  onClick={() => setToolView('email-domain')}
-                  variant={toolView === 'email-domain' ? 'default' : 'outline'}
-                  size="sm"
-                >
-                  Email Domain Verification
-                </Button>
+              <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
+                <h2 className="text-xl font-semibold">DNS Verification Tools</h2>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={() => setToolView('postal-setup')}
+                    variant={toolView === 'postal-setup' ? 'default' : 'outline'}
+                    size="sm"
+                  >
+                    Postal Setup Verification
+                  </Button>
+                  <Button
+                    onClick={() => setToolView('email-domain')}
+                    variant={toolView === 'email-domain' ? 'default' : 'outline'}
+                    size="sm"
+                  >
+                    Email Domain Verification
+                  </Button>
+                </div>
               </div>
               {toolView === 'postal-setup' && <PostalSetupVerifier />}
               {toolView === 'email-domain' && <EmailDomainVerifier />}
@@ -303,6 +320,17 @@ export default function Home() {
           // Accounts will be refreshed automatically via context
         }}
       />
+
+      {/* Scroll to Top Button */}
+      {showScrollTop && (
+        <Button
+          onClick={scrollToTop}
+          className="fixed bottom-8 right-8 rounded-full h-12 w-12 shadow-lg z-50 hover:scale-110 transition-transform"
+          size="icon"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </Button>
+      )}
     </div>
   );
 }
