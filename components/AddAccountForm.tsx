@@ -26,6 +26,8 @@ export default function AddAccountForm({ open, onOpenChange, accountToEdit }: Ad
   const { passphrase, refreshAccounts, getDecryptedCreds } = useApp();
   const isEditMode = !!accountToEdit;
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [tags, setTags] = useState('');
   const [password, setPassword] = useState('');
   const [host, setHost] = useState('');
   const [port, setPort] = useState('993');
@@ -162,12 +164,19 @@ export default function AddAccountForm({ open, onOpenChange, accountToEdit }: Ad
     setLoading(true);
 
     try {
+      // Parse tags from comma-separated string
+      const tagsArray = tags.trim() 
+        ? tags.split(',').map(t => t.trim()).filter(t => t.length > 0)
+        : undefined;
+
       if (isEditMode && accountToEdit) {
         // Update existing account
         await updateAccount(
           accountToEdit.id,
           {
             email,
+            name: name.trim() || undefined,
+            tags: tagsArray,
             password: password.trim() !== '' ? password : undefined, // Only update password if provided
             host: host || undefined,
             port: port ? parseInt(port) : undefined,
@@ -183,6 +192,8 @@ export default function AddAccountForm({ open, onOpenChange, accountToEdit }: Ad
         await saveAccount(
           {
             email,
+            name: name.trim() || undefined,
+            tags: tagsArray,
             password,
             host: host || undefined,
             port: port ? parseInt(port) : undefined,
@@ -215,6 +226,8 @@ export default function AddAccountForm({ open, onOpenChange, accountToEdit }: Ad
   useEffect(() => {
     if (open && accountToEdit) {
       setEmail(accountToEdit.email);
+      setName(accountToEdit.name || '');
+      setTags(accountToEdit.tags?.join(', ') || '');
       setHost(accountToEdit.host || '');
       setPort(accountToEdit.port?.toString() || '993');
       setProtocol(accountToEdit.protocol);
@@ -229,6 +242,8 @@ export default function AddAccountForm({ open, onOpenChange, accountToEdit }: Ad
     } else if (!open) {
       // Reset form when dialog closes
       setEmail('');
+      setName('');
+      setTags('');
       setPassword('');
       setHost('');
       setPort('993');
@@ -309,6 +324,28 @@ export default function AddAccountForm({ open, onOpenChange, accountToEdit }: Ad
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="name">Name (optional)</Label>
+            <Input
+              id="name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Display name for sending emails"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="tags">Tags (optional, comma-separated)</Label>
+            <Input
+              id="tags"
+              type="text"
+              value={tags}
+              onChange={(e) => setTags(e.target.value)}
+              placeholder="e.g., work, personal, client"
             />
           </div>
 

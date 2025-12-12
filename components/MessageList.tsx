@@ -45,12 +45,20 @@ export default function MessageList({
             className={cn(`cursor-pointer transition-colors p-2 gap-2 bg-accent/220 hover:bg-accent/50`,  message.unread && 'bg-accent/80', isSelected && 'bg-primary/10 border-primary hover:bg-primary/20')}
           >
             <CardContent className="p-2">
+              <div className="text-[9px] text-muted-foreground/70 mb-0.5 truncate">
+                {message.accountEmail}
+              </div>
               <div className="flex items-start justify-between mb-1">
                 <div className={`font-medium text-xs ${isSelected ? 'font-semibold' : ''} truncate flex-1`}>
                   {message.from}
                 </div>
                 <div className="text-[10px] text-muted-foreground ml-2 whitespace-nowrap">
-                  {new Date(message.date).toLocaleDateString()}
+                  {new Date(message.date).toLocaleString(undefined, { 
+                    month: 'short', 
+                    day: 'numeric', 
+                    hour: '2-digit', 
+                    minute: '2-digit' 
+                  })}
                 </div>
               </div>
               <div className={`mb-1 text-xs ${isSelected ? 'font-semibold' : 'font-medium'} line-clamp-1`}>

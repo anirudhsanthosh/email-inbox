@@ -9,6 +9,8 @@ import { encrypt, decrypt } from './crypto';
 export interface EmailAccount {
   id: string;
   email: string;
+  name?: string; // Display name for the account
+  tags?: string[]; // Tags for organizing accounts
   host?: string; // IMAP host
   port?: number; // IMAP port
   protocol: 'imap' | 'pop';
@@ -70,6 +72,8 @@ export async function saveAccount(
   const accountData: EmailAccount = {
     id: crypto.randomUUID(),
     email: account.email,
+    name: account.name,
+    tags: account.tags,
     host: account.host,
     port: account.port,
     protocol: account.protocol,
@@ -105,6 +109,8 @@ export async function updateAccount(
   const accountData: EmailAccount = {
     ...existing,
     email: updates.email !== undefined ? updates.email : existing.email,
+    name: updates.name !== undefined ? updates.name : existing.name,
+    tags: updates.tags !== undefined ? updates.tags : existing.tags,
     host: updates.host !== undefined ? updates.host : existing.host,
     port: updates.port !== undefined ? updates.port : existing.port,
     protocol: updates.protocol !== undefined ? updates.protocol : existing.protocol,
@@ -225,6 +231,8 @@ export async function importAccounts(
       const accountData: EmailAccount = {
         id: crypto.randomUUID(), // Generate new ID
         email: account.email,
+        name: account.name,
+        tags: account.tags,
         host: account.host,
         port: account.port,
         protocol: account.protocol || 'imap',

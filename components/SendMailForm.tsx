@@ -69,13 +69,18 @@ export default function SendMailForm() {
         })
         .join('');
 
+      // Format from field: "Name <email@example.com>" if name exists, otherwise just email
+      const fromField = account.name 
+        ? `${account.name} <${account.email}>`
+        : account.email;
+
       const request: SendMailRequest = {
         smtp: {
           host,
           port,
           secure,
         },
-        from: account.email,
+        from: fromField,
         to: to.split(',').map((email) => email.trim()),
         subject,
         html: processedHtml,
@@ -155,7 +160,7 @@ export default function SendMailForm() {
                 <SelectContent>
                   {accounts.map((account) => (
                     <SelectItem key={account.id} value={account.id}>
-                      {account.email}
+                      {account.name || account.email}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -83,7 +83,13 @@ export function useMessages(
       }
 
       const result: FetchMailResponse = await response.json();
-      return result.messages;
+      
+      // Sort by date (newest first)
+      const sortedMessages = [...result.messages].sort((a, b) => {
+        return new Date(b.date).getTime() - new Date(a.date).getTime();
+      });
+      
+      return sortedMessages;
     },
     enabled: enabled && !!account,
     staleTime: 30 * 1000, // Consider data fresh for 30 seconds
@@ -181,7 +187,13 @@ export function useSearchMessages(
       }
 
       const result = await response.json();
-      return result.messages;
+      
+      // Sort by date (newest first)
+      const sortedMessages = [...result.messages].sort((a, b) => {
+        return new Date(b.date).getTime() - new Date(a.date).getTime();
+      });
+      
+      return sortedMessages;
     },
     enabled: enabled && !!account && !!query.trim(),
     staleTime: 1 * 60 * 1000, // Search results fresh for 1 minute

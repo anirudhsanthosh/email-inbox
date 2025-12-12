@@ -201,13 +201,18 @@ export default function ReplyDialog({
       // Close the quoted div if we opened one
       const finalHtml = inQuotedSection ? `${processedHtml}</div>` : processedHtml;
 
+      // Format from field: "Name <email@example.com>" if name exists, otherwise just email
+      const fromField = replyAccount.name 
+        ? `${replyAccount.name} <${replyAccount.email}>`
+        : replyAccount.email;
+
       const request: SendMailRequest = {
         smtp: {
           host,
           port,
           secure,
         },
-        from: replyAccount.email,
+        from: fromField,
         to: to.split(',').map((email) => email.trim()),
         subject,
         html: finalHtml,
