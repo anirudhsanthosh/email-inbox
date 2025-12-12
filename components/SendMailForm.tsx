@@ -11,10 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Check, ChevronsUpDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 export default function SendMailForm() {
   const { accounts, getDecryptedCreds, passphrase } = useApp();
@@ -25,6 +28,7 @@ export default function SendMailForm() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [accountPopoverOpen, setAccountPopoverOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -151,20 +155,87 @@ export default function SendMailForm() {
           )}
 
           <div className="flex gap-3">
-            <div className=" space-y-1.5">
+            <div className="space-y-1.5 min-w-[300px]">
               <Label htmlFor="fromAccount" className="text-xs">From Account</Label>
-              <Select value={fromAccount} onValueChange={setFromAccount} required>
-                <SelectTrigger id="fromAccount" className="h-8">
-                  <SelectValue placeholder="Select account..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {accounts.map((account) => (
-                    <SelectItem key={account.id} value={account.id}>
-                      {account.name || account.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={accountPopoverOpen} onOpenChange={setAccountPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    id="fromAccount"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={accountPopoverOpen}
+                    className="h-8 w-full justify-between text-sm font-normal"
+                  >
+                    {fromAccount
+                      ? (() => {
+                          const selected = accounts.find(a => a.id === fromAccount);
+                          if (!selected) return 'Select account...';
+                          return selected.name 
+                            ? `${selected.name} (${selected.email})`
+                            : selected.email;
+                        })()
+                      : 'Select account...'}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[450px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Search accounts..." />
+                    <CommandList>
+                      <CommandEmpty>No account found.</CommandEmpty>
+                      <CommandGroup>
+                        {accounts.map((account) => {
+                          const smtpHost = account.smtpHost || getDefaultSMTP(account.email);
+                          const isSelected = fromAccount === account.id;
+                          return (
+                            <CommandItem
+                              key={account.id}
+                              value={`${account.name || ''} ${account.email} ${smtpHost} ${account.tags?.join(' ') || ''}`}
+                              onSelect={() => {
+                                setFromAccount(account.id);
+                                setAccountPopoverOpen(false);
+                              }}
+                              className="py-2.5"
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  isSelected ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <div className="flex flex-col gap-1.5 w-full">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-medium text-sm">
+                                    {account.name || account.email}
+                                  </span>
+                                  {account.name && (
+                                    <span className="text-xs text-muted-foreground">
+                                      {account.email}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+                                  <span>SMTP: {smtpHost}</span>
+                                  {account.tags && account.tags.length > 0 && (
+                                    <span className="flex items-center gap-1 flex-wrap">
+                                      • Tags:
+                                      {account.tags.map((tag, idx) => (
+                                        <span key={idx} className="px-1.5 py-0.5 rounded text-xs font-medium bg-primary/10 text-primary">
+                                          {tag}
+                                        </span>
+                                      ))}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </CommandItem>
+                          );
+                        })}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="flex-1 space-y-1.5 w-full">
