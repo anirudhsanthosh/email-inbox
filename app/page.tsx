@@ -141,7 +141,7 @@ export default function Home() {
                 variant={view === 'dashboard' ? 'default' : 'ghost'}
                 size="sm"
               >
-                Dashboard
+                Accounts
               </Button>
               <Button
                 onClick={() => setView('unified')}
