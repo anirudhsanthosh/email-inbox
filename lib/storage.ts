@@ -178,13 +178,95 @@ export async function exportAccounts(): Promise<string> {
 }
 
 /**
+ * Validates accounts from JSON and checks passphrase compatibility
+ * Returns preview of which accounts can be imported
+ */
+export async function validateImportAccounts(
+  jsonData: string,
+  passphrase: string,
+  oldPassphrase?: string
+): Promise<{
+  valid: Array<{ email: string; name?: string; tags?: string[] }>;
+  invalid: Array<{ email: string; error: string }>;
+  existing: Array<{ email: string; name?: string }>;
+}> {
+  let accountsToImport: EmailAccount[];
+  
+  try {
+    accountsToImport = JSON.parse(jsonData);
+  } catch (error) {
+    throw new Error('Invalid JSON format');
+  }
+
+  if (!Array.isArray(accountsToImport)) {
+    throw new Error('Expected an array of accounts');
+  }
+
+  const existingAccounts = await getAllAccounts();
+  const existingEmails = new Set(existingAccounts.map(a => a.email.toLowerCase()));
+  
+  const valid: Array<{ email: string; name?: string; tags?: string[] }> = [];
+  const invalid: Array<{ email: string; error: string }> = [];
+  const existing: Array<{ email: string; name?: string }> = [];
+
+  for (const account of accountsToImport) {
+    // Validate account structure
+    if (!account.email || !account.encryptedCreds) {
+      invalid.push({
+        email: account.email || 'unknown',
+        error: 'Missing required fields (email or encryptedCreds)',
+      });
+      continue;
+    }
+
+    // Check if account already exists (by email)
+    if (existingEmails.has(account.email.toLowerCase())) {
+      existing.push({
+        email: account.email,
+        name: account.name,
+      });
+      continue;
+    }
+
+    // Try to decrypt credentials
+    try {
+      if (oldPassphrase) {
+        // Try with old passphrase
+        await decryptCredentials(account as EmailAccount, oldPassphrase);
+      } else {
+        // Try with current passphrase
+        await decryptCredentials(account as EmailAccount, passphrase);
+      }
+      
+      // If decryption succeeds, account is valid
+      valid.push({
+        email: account.email,
+        name: account.name,
+        tags: account.tags,
+      });
+    } catch (e) {
+      const errorMsg = oldPassphrase
+        ? 'Cannot be decrypted with old passphrase'
+        : 'Cannot be decrypted with current passphrase';
+      invalid.push({
+        email: account.email,
+        error: errorMsg,
+      });
+    }
+  }
+
+  return { valid, invalid, existing };
+}
+
+/**
  * Imports accounts from JSON
  * Validates the structure and saves accounts
- * Note: Accounts are imported with their encrypted credentials as-is
+ * If oldPassphrase is provided, decrypts with old passphrase and re-encrypts with current passphrase
  */
 export async function importAccounts(
   jsonData: string,
-  passphrase: string
+  passphrase: string,
+  oldPassphrase?: string
 ): Promise<{ imported: number; skipped: number; errors: string[] }> {
   let accountsToImport: EmailAccount[];
   
@@ -219,12 +301,28 @@ export async function importAccounts(
         continue;
       }
 
-      // Validate encrypted credentials can be decrypted with current passphrase
-      try {
-        await decryptCredentials(account as EmailAccount, passphrase);
-      } catch (e) {
-        errors.push(`Account ${account.email}: Credentials cannot be decrypted with current passphrase`);
-        continue;
+      let encryptedCreds: string;
+      
+      if (oldPassphrase) {
+        // Decrypt with old passphrase and re-encrypt with current passphrase
+        try {
+          const decryptedCreds = await decryptCredentials(account as EmailAccount, oldPassphrase);
+          // Re-encrypt with current passphrase
+          const credsJson = JSON.stringify(decryptedCreds);
+          encryptedCreds = await encrypt(credsJson, passphrase);
+        } catch (e) {
+          errors.push(`Account ${account.email}: Credentials cannot be decrypted with old passphrase`);
+          continue;
+        }
+      } else {
+        // Validate encrypted credentials can be decrypted with current passphrase
+        try {
+          await decryptCredentials(account as EmailAccount, passphrase);
+          encryptedCreds = account.encryptedCreds; // Keep encrypted credentials as-is
+        } catch (e) {
+          errors.push(`Account ${account.email}: Credentials cannot be decrypted with current passphrase. If these accounts were encrypted with a different passphrase, please provide the old passphrase.`);
+          continue;
+        }
       }
 
       // Create new account with imported data
@@ -239,7 +337,7 @@ export async function importAccounts(
         smtpHost: account.smtpHost,
         smtpPort: account.smtpPort,
         smtpSecure: account.smtpSecure,
-        encryptedCreds: account.encryptedCreds, // Keep encrypted credentials as-is
+        encryptedCreds: encryptedCreds,
         createdAt: account.createdAt || Date.now(),
         updatedAt: Date.now(),
       };
