@@ -86,7 +86,7 @@ export default function Home() {
       <div className="min-h-screen flex items-center justify-center p-4 bg-background">
         <Card className="max-w-md w-full">
           <CardHeader>
-            <CardTitle className="text-2xl">Email Inbox</CardTitle>
+            <CardTitle className="text-2xl">Email Toolkit</CardTitle>
             <CardDescription>
               Enter a passphrase to encrypt your email account credentials.
               This passphrase is never sent to the server and is stored only in your browser.
@@ -123,7 +123,7 @@ export default function Home() {
       <nav className="border-b bg-card">
         <div className="max-w-7xl mx-auto px-4 py-3">
           <div className="flex items-center justify-between">
-            <h1 className="text-xl font-bold">Email Inbox</h1>
+            <h1 className="text-xl font-bold">Email Toolkit</h1>
             <div className="flex items-center gap-2">
               <Button
                 onClick={() => {

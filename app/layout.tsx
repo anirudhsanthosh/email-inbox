@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Email Inbox - Multi-Account Viewer",
-  description: "Personal email inbox with multi-account support and client-side encryption",
+  title: "Email Toolkit - Multi-Account Viewer, Sender and Postal setup verifier",
+  description: "Personal email toolkit with multi-account support, client-side encryption, sender and postal setup verifier",
 };
 
 export default function RootLayout({
