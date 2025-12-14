@@ -79,13 +79,29 @@ export default function MessageView({
         throw new Error(errorData.error || 'Failed to mark as read');
       }
 
-      // Invalidate queries to refresh the message list
+      // Only invalidate the specific account's list queries (not all accounts)
       await queryClient.invalidateQueries({ 
-        queryKey: emailKeys.list(account.id) 
+        queryKey: emailKeys.list(account.id),
+        exact: false, // Match all queries for this account (with different options)
       });
-      await queryClient.invalidateQueries({ 
-        queryKey: emailKeys.unified() 
-      });
+
+      // Update unified inbox cache directly instead of invalidating all unified queries
+      // This prevents refetching all accounts and hitting rate limits
+      queryClient.setQueriesData(
+        { queryKey: emailKeys.unified(), exact: false },
+        (oldData: any) => {
+          if (!oldData || !Array.isArray(oldData)) return oldData;
+          
+          // Find and update the message in the unified inbox cache
+          return oldData.map((msg: any) => {
+            // Match by account email and UID
+            if (msg.accountEmail === account.email && msg.uid === message.uid) {
+              return { ...msg, unread: false };
+            }
+            return msg;
+          });
+        }
+      );
     } catch (err) {
       console.error('Failed to mark as read:', err);
       alert(err instanceof Error ? err.message : 'Failed to mark as read');
