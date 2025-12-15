@@ -255,6 +255,24 @@ export default function SendMailForm() {
                 className="h-8"
               />
             </div>
+            <div className='flex items-end gap-3'>
+
+            <Button type="submit" disabled={loading} size="sm" className="shrink-0 h-8">
+                {loading ? 'Sending...' : 'Send'}
+              </Button>
+
+              <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClear}
+                  className="shrink-0 h-8"
+                  title="Clear form"
+                >
+                  <X className="h-3.5 w-3.5 mr-1" />
+                  Clear
+                </Button>
+            </div>
           </div>
 
           <div className="space-y-1.5 flex-shrink-0">
@@ -269,9 +287,7 @@ export default function SendMailForm() {
                 className="flex-1 h-8"
                 placeholder="Subject"
               />
-              <Button type="submit" disabled={loading} size="sm" className="shrink-0 h-8">
-                {loading ? 'Sending...' : 'Send'}
-              </Button>
+              
             </div>
           </div>
 
@@ -282,17 +298,7 @@ export default function SendMailForm() {
                 <p className="text-xs text-muted-foreground">
                   Lines wrapped in &lt;p&gt; tags. Empty lines become &lt;br&gt;
                 </p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleClear}
-                  className="h-7 text-xs"
-                  title="Clear form"
-                >
-                  <X className="h-3.5 w-3.5 mr-1" />
-                  Clear
-                </Button>
+                
               </div>
             </div>
             <Textarea
