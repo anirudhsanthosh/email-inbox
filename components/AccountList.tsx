@@ -8,11 +8,12 @@ import { EmailAccount } from '@/lib/storage';
 import { useApp } from '@/lib/context';
 import { deleteAccount } from '@/lib/storage';
 import { useState, useMemo } from 'react';
+import { useLocalStorage } from 'usehooks-ts';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { MultiSelect } from '@/components/ui/multi-select';
-import { Search, X, Mail, Server, Edit2, Trash2, Tag, Globe, Network } from 'lucide-react';
+import { Search, X, Mail, Server, Edit2, Trash2, Tag, Globe, Network, Copy, Check, LayoutGrid, List } from 'lucide-react';
 
 interface AccountListProps {
   onSelectAccount: (account: EmailAccount) => void;
@@ -22,10 +23,23 @@ interface AccountListProps {
 export default function AccountList({ onSelectAccount, onEditAccount }: AccountListProps) {
   const { accounts, refreshAccounts } = useApp();
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
-  const [selectedHosts, setSelectedHosts] = useState<string[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useLocalStorage<'grid' | 'list'>('account-list-view-mode', 'grid', { initializeWithValue: false });
+  const [searchQuery, setSearchQuery] = useLocalStorage('account-list-search-query', '', { initializeWithValue: false });
+  const [selectedTags, setSelectedTags] = useLocalStorage<string[]>('account-list-selected-tags', [], { initializeWithValue: false });
+  const [selectedDomains, setSelectedDomains] = useLocalStorage<string[]>('account-list-selected-domains', [], { initializeWithValue: false });
+  const [selectedHosts, setSelectedHosts] = useLocalStorage<string[]>('account-list-selected-hosts', [], { initializeWithValue: false });
+
+  const handleCopyEmail = async (email: string, accountId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(email);
+      setCopiedId(accountId);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch (err) {
+      console.error('Failed to copy email:', err);
+    }
+  };
 
   // Get all unique tags from accounts as MultiSelect options
   const tagOptions = useMemo(() => {
@@ -143,6 +157,7 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             >
@@ -151,8 +166,31 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
           )}
         </div>
 
-        {/* Filter Multi-Selects */}
+        {/* Filter Multi-Selects and View Toggle */}
         <div className="flex flex-wrap gap-2 items-center">
+          {/* View Toggle */}
+          <div className="flex items-center gap-1 border rounded-md p-1">
+            <Button
+              type="button"
+              variant={viewMode === 'grid' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('grid')}
+              className="h-7 px-2"
+              title="Grid view"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              type="button"
+              variant={viewMode === 'list' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('list')}
+              className="h-7 px-2"
+              title="List view"
+            >
+              <List className="h-3.5 w-3.5" />
+            </Button>
+          </div>
           {/* Tags Filter */}
           {tagOptions.length > 0 && (
             <MultiSelect
@@ -207,7 +245,7 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
         </div>
       </div>
 
-      {/* Account Tiles Grid */}
+      {/* Account Tiles Grid or List */}
       {filteredAccounts.length === 0 ? (
         <div className="p-4 text-center text-muted-foreground">
           {accounts.length === 0 
@@ -216,13 +254,13 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
               ? 'No accounts match your filters.'
               : 'No accounts found.'}
         </div>
-      ) : (
+      ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredAccounts.map((account) => (
             <Card
               key={account.id}
               onClick={() => onSelectAccount(account)}
-              className="cursor-pointer hover:bg-accent hover:shadow-md transition-all flex flex-col h-full"
+              className="cursor-pointer hover:bg-accent hover:shadow-md transition-all flex flex-col h-full p-0"
             >
               <CardContent className="p-4 flex flex-col h-full">
                 {/* Header Section */}
@@ -234,11 +272,27 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
                         {account.name || account.email}
                       </h3>
                     </div>
-                    {account.name && (
-                      <p className="text-sm text-muted-foreground truncate ml-6">
-                        {account.email}
-                      </p>
-                    )}
+                    <div className="flex items-center gap-2 ml-6">
+                      {account.name && (
+                        <p className="text-sm text-muted-foreground truncate flex-1">
+                          {account.email}
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => handleCopyEmail(account.email, account.id, e)}
+                        className="h-6 w-6 p-0 shrink-0"
+                        title="Copy email address"
+                      >
+                        {copiedId === account.id ? (
+                          <Check className="h-3.5 w-3.5 text-green-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                        )}
+                      </Button>
+                    </div>
                   </div>
                 </div>
 
@@ -249,11 +303,11 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
                     <span className="truncate">
                       {account.protocol.toUpperCase()} • {account.host || 'Auto-detected'}
                     </span>
-                  </div>
+                  </div>                  
 
                   {/* Tags */}
                   {account.tags && account.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap gap-1.5 pt-1">
                       {account.tags.map((tag, index) => (
                         <span
                           key={index}
@@ -292,6 +346,99 @@ export default function AccountList({ onSelectAccount, onEditAccount }: AccountL
                     <Trash2 className="h-3.5 w-3.5 mr-1.5" />
                     {deletingId === account.id ? 'Deleting...' : 'Delete'}
                   </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filteredAccounts.map((account) => (
+            <Card
+              key={account.id}
+              onClick={() => onSelectAccount(account)}
+              className="cursor-pointer hover:bg-accent hover:shadow-sm transition-all p-3"
+            >
+              <CardContent className="px-3 py-1.5">
+                <div className="flex items-center justify-between gap-4">
+                  {/* Left: Account Info */}
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <Mail className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <div className=" flex flex-1 min-w-0 gap-4">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <h3 className="font-semibold text-sm truncate">
+                          {account.name || account.email}
+                        </h3>
+                        {account.name && (
+                          <span className="text-xs text-muted-foreground truncate">
+                            {account.email}
+                          </span>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => handleCopyEmail(account.email, account.id, e)}
+                          className="h-5 w-5 p-0 shrink-0"
+                          title="Copy email address"
+                        >
+                          {copiedId === account.id ? (
+                            <Check className="h-3 w-3 text-green-600" />
+                          ) : (
+                            <Copy className="h-3 w-3 text-muted-foreground" />
+                          )}
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-1">
+                          <Server className="h-3 w-3 shrink-0" />
+                          <span>{account.protocol.toUpperCase()} • {account.host || 'Auto-detected'}</span>
+                        </div>
+                        {account.tags && account.tags.length > 0 && (
+                          <div className="flex items-center gap-1 flex-wrap">
+                            {account.tags.map((tag, index) => (
+                              <span
+                                key={index}
+                                className="inline-flex items-center px-1 py-0.5 rounded text-xs font-medium bg-primary/10 text-primary"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Actions */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onEditAccount && (
+                      <Button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditAccount(account);
+                        }}
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs px-2"
+                      >
+                        <Edit2 className="h-3 w-3 mr-1" />
+                        Edit
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      onClick={(e) => handleDelete(account.id, e)}
+                      disabled={deletingId === account.id}
+                      variant="destructive"
+                      size="sm"
+                      className="h-7 text-xs px-2"
+                    >
+                      <Trash2 className="h-3 w-3 mr-1" />
+                      {deletingId === account.id ? 'Deleting...' : 'Delete'}
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>

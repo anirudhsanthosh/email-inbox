@@ -4,7 +4,8 @@
  * Component to view messages for a specific account
  */
 
-import { useState, useId } from 'react';
+import { useState, useId, useEffect, useMemo } from 'react';
+import { useLocalStorage } from 'usehooks-ts';
 import { useApp } from '@/lib/context';
 import type { EmailAccount } from '@/lib/storage';
 import type { EmailMessage } from '@/lib/types';
@@ -22,6 +23,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Card, CardContent } from '@/components/ui/card';
+import { Mail, Search, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface AccountViewProps {
   account: EmailAccount;
@@ -30,21 +34,76 @@ interface AccountViewProps {
   onAccountChange: (account: EmailAccount) => void;
 }
 
+interface SavedFilters {
+  searchQuery: string;
+  selectedMailbox: string;
+  options: {
+    limit: number;
+    unread: boolean;
+    since: string;
+  };
+}
+
+const defaultFilters: SavedFilters = {
+  searchQuery: '',
+  selectedMailbox: 'INBOX',
+  options: {
+    limit: 50,
+    unread: false,
+    since: '',
+  },
+};
+
 export default function AccountView({ account, accounts, onBack, onAccountChange }: AccountViewProps) {
   const { passphrase } = useApp();
   const limitId = useId();
   const unreadId = useId();
   const sinceId = useId();
-  const mailboxId = useId();
   const [selectedMessage, setSelectedMessage] = useState<EmailMessage | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedMailbox, setSelectedMailbox] = useState('INBOX');
+  const [accountSearchQuery, setAccountSearchQuery] = useState('');
+  
+  // Use dynamic key based on account ID for per-account filter persistence
+  const storageKey = useMemo(() => `account-view-filters-${account.id}`, [account.id]);
+  
+  const [savedFilters, setSavedFilters] = useLocalStorage<SavedFilters>(
+    storageKey,
+    defaultFilters,
+    { initializeWithValue: false }
+  );
+  
+  const [searchQuery, setSearchQuery] = useState(savedFilters.searchQuery);
+  const [selectedMailbox, setSelectedMailbox] = useState(savedFilters.selectedMailbox);
   const [options, setOptions] = useState({
-    limit: 50,
-    unread: false,
-    since: '',
-    mailbox: 'INBOX',
+    limit: savedFilters.options.limit,
+    unread: savedFilters.options.unread,
+    since: savedFilters.options.since,
+    mailbox: savedFilters.selectedMailbox,
   });
+  
+  // Load filters when account changes (storageKey changes trigger savedFilters update)
+  useEffect(() => {
+    setSearchQuery(savedFilters.searchQuery);
+    setSelectedMailbox(savedFilters.selectedMailbox);
+    setOptions({
+      limit: savedFilters.options.limit,
+      unread: savedFilters.options.unread,
+      since: savedFilters.options.since,
+      mailbox: savedFilters.selectedMailbox,
+    });
+  }, [savedFilters]);
+  
+  // Save filters whenever they change
+  useEffect(() => {
+    setSavedFilters({
+      searchQuery,
+      selectedMailbox,
+      options: {
+        limit: options.limit,
+        unread: options.unread,
+        since: options.since,
+      },
+    });
+  }, [searchQuery, selectedMailbox, options.limit, options.unread, options.since, setSavedFilters]);
   
   // Fetch mailboxes for this account
   const { data: mailboxes = [], isLoading: loadingMailboxes } = useMailboxes(account, !!passphrase);
@@ -90,6 +149,22 @@ export default function AccountView({ account, accounts, onBack, onAccountChange
     setSearchQuery('');
   };
 
+  // Filter accounts based on search query
+  const filteredAccounts = useMemo(() => {
+    if (!accountSearchQuery.trim()) {
+      return accounts;
+    }
+    const query = accountSearchQuery.toLowerCase();
+    return accounts.filter((acc) => {
+      const matchesEmail = acc.email.toLowerCase().includes(query);
+      const matchesName = acc.name?.toLowerCase().includes(query);
+      const matchesTags = acc.tags?.some(tag => tag.toLowerCase().includes(query));
+      const matchesHost = acc.host?.toLowerCase().includes(query);
+      const matchesSmtpHost = acc.smtpHost?.toLowerCase().includes(query);
+      return matchesEmail || matchesName || matchesTags || matchesHost || matchesSmtpHost;
+    });
+  }, [accounts, accountSearchQuery]);
+
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)]">
       {/* Header - All in Single Line */}
@@ -99,30 +174,6 @@ export default function AccountView({ account, accounts, onBack, onAccountChange
           <Button onClick={onBack} variant="outline" size="sm">
             ← Back
           </Button>
-          
-          {/* Account Select */}
-          <Select
-            value={account.id}
-            onValueChange={(value) => {
-              const selectedAccount = accounts.find(a => a.id === value);
-              if (selectedAccount) {
-                setSelectedMessage(null); // Clear selected message when switching accounts
-                setSelectedMailbox('INBOX'); // Reset to INBOX when switching accounts
-                onAccountChange(selectedAccount);
-              }
-            }}
-          >
-            <SelectTrigger className="w-[200px] h-8 text-sm">
-              <SelectValue placeholder="Select account" />
-            </SelectTrigger>
-            <SelectContent>
-              {accounts.map((acc) => (
-                <SelectItem key={acc.id} value={acc.id}>
-                  {acc.email}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           
           {/* Mailbox Select */}
           <Select
@@ -224,8 +275,99 @@ export default function AccountView({ account, accounts, onBack, onAccountChange
 
       {/* Split Screen Layout */}
       <div className="flex flex-1 gap-4 overflow-hidden mt-4">
-        {/* Left Sidebar - Message List */}
-        <div className="w-1/3 border-r pr-4 flex flex-col overflow-hidden">
+        {/* Accounts Sidebar */}
+        <div className="w-72 border-r pr-6 flex flex-col overflow-hidden">
+          <div className="text-xs font-semibold text-muted-foreground mb-2 px-2">Accounts</div>
+          
+          {/* Search Bar */}
+          <div className="relative mb-3 px-2">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              type="text"
+              placeholder="Search accounts..."
+              value={accountSearchQuery}
+              onChange={(e) => setAccountSearchQuery(e.target.value)}
+              className="pl-9 pr-8 h-8 text-xs"
+            />
+            {accountSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setAccountSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+            {filteredAccounts.length === 0 ? (
+              <div className="px-2 py-4 text-center text-xs text-muted-foreground">
+                No accounts found
+              </div>
+            ) : (
+              filteredAccounts.map((acc) => (
+              <Card
+                key={acc.id}
+                onClick={() => {
+                  if (acc.id !== account.id) {
+                    setSelectedMessage(null);
+                    onAccountChange(acc);
+                  }
+                }}
+                className={cn(
+                  "cursor-pointer transition-all hover:shadow-md p-1",
+                  acc.id === account.id
+                    ? "border-primary bg-primary/5 shadow-sm"
+                    : "hover:bg-accent"
+                )}
+              >
+                <CardContent className="p-2">
+                  <div className="flex items-start gap-2 mb-2">
+                    <Mail className={cn(
+                      "h-4 w-4 shrink-0 mt-0.5",
+                      acc.id === account.id ? "text-primary" : "text-muted-foreground"
+                    )} />
+                    <div className="flex-1 min-w-0">
+                      {acc.name && (
+                        <div className="text-xs font-medium text-muted-foreground truncate mb-0.5">
+                          {acc.name}
+                        </div>
+                      )}
+                      <div className={cn(
+                        "text-xs font-medium truncate",
+                        acc.id === account.id ? "text-primary" : "text-foreground"
+                      )}>
+                        {acc.email}
+                      </div>
+                    </div>
+                  </div>
+                  {acc.tags && acc.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-2">
+                      {acc.tags.map((tag) => (
+                        <span
+                          key={`${acc.id}-${tag}`}
+                          className={cn(
+                            "inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium",
+                            acc.id === account.id
+                              ? "bg-primary/20 text-primary"
+                              : "bg-primary/10 text-primary"
+                          )}
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Middle Panel - Message List */}
+        <div className="w-[28%] border-r pr-4 flex flex-col overflow-hidden">
           {/* Message List */}
           <div className="flex-1 overflow-y-auto">
             {error && (

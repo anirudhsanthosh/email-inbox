@@ -137,3 +137,26 @@ h1, h2, h3, h4, h5, h6 {
     @apply bg-background text-foreground;
   }
 }
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+}
+
+/* .scrollbar-thumb-gray-300 {
+  scrollbar-color: #d1d5db #f3f4f6;
+}
+
+.scrollbar-track-gray-100 {
+  scrollbar-track-color: #f3f4f6;
+} */
+
+
+@media (prefers-color-scheme: dark) {
+  .dark .scrollbar-thumb-gray-300 {
+    scrollbar-color: #374151 #1f2937;
+  }
+  .dark .scrollbar-track-gray-100 {
+    scrollbar-track-color: #1f2937;
+  }
+}
+
