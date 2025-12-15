@@ -24,8 +24,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Card, CardContent } from '@/components/ui/card';
-import { Mail, Search, X } from 'lucide-react';
+import { Mail, Search, X, Filter } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MultiSelect } from '@/components/ui/multi-select';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { Tag, Globe, Network } from 'lucide-react';
 
 interface AccountViewProps {
   account: EmailAccount;
@@ -61,13 +68,32 @@ export default function AccountView({ account, accounts, onBack, onAccountChange
   const sinceId = useId();
   const [selectedMessage, setSelectedMessage] = useState<EmailMessage | null>(null);
   const [accountSearchQuery, setAccountSearchQuery] = useState('');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   
   // Use dynamic key based on account ID for per-account filter persistence
   const storageKey = useMemo(() => `account-view-filters-${account.id}`, [account.id]);
+  const accountFiltersStorageKey = useMemo(() => `account-list-filters`, []);
   
   const [savedFilters, setSavedFilters] = useLocalStorage<SavedFilters>(
     storageKey,
     defaultFilters,
+    { initializeWithValue: false }
+  );
+  
+  // Account list filters (tags, domains, hosts)
+  const [selectedTags, setSelectedTags] = useLocalStorage<string[]>(
+    `${accountFiltersStorageKey}-tags`,
+    [],
+    { initializeWithValue: false }
+  );
+  const [selectedDomains, setSelectedDomains] = useLocalStorage<string[]>(
+    `${accountFiltersStorageKey}-domains`,
+    [],
+    { initializeWithValue: false }
+  );
+  const [selectedHosts, setSelectedHosts] = useLocalStorage<string[]>(
+    `${accountFiltersStorageKey}-hosts`,
+    [],
     { initializeWithValue: false }
   );
   
@@ -149,21 +175,92 @@ export default function AccountView({ account, accounts, onBack, onAccountChange
     setSearchQuery('');
   };
 
-  // Filter accounts based on search query
-  const filteredAccounts = useMemo(() => {
-    if (!accountSearchQuery.trim()) {
-      return accounts;
-    }
-    const query = accountSearchQuery.toLowerCase();
-    return accounts.filter((acc) => {
-      const matchesEmail = acc.email.toLowerCase().includes(query);
-      const matchesName = acc.name?.toLowerCase().includes(query);
-      const matchesTags = acc.tags?.some(tag => tag.toLowerCase().includes(query));
-      const matchesHost = acc.host?.toLowerCase().includes(query);
-      const matchesSmtpHost = acc.smtpHost?.toLowerCase().includes(query);
-      return matchesEmail || matchesName || matchesTags || matchesHost || matchesSmtpHost;
+  // Get all unique tags, domains, and hosts from accounts as MultiSelect options
+  const tagOptions = useMemo(() => {
+    const tagsSet = new Set<string>();
+    accounts.forEach(account => {
+      account.tags?.forEach(tag => {
+        tagsSet.add(tag);
+      });
     });
-  }, [accounts, accountSearchQuery]);
+    return Array.from(tagsSet).sort().map(tag => ({
+      label: tag,
+      value: tag,
+      icon: Tag,
+    }));
+  }, [accounts]);
+
+  const domainOptions = useMemo(() => {
+    const domainsSet = new Set<string>();
+    accounts.forEach(account => {
+      const domain = account.email.split('@')[1];
+      if (domain) {
+        domainsSet.add(domain.toLowerCase());
+      }
+    });
+    return Array.from(domainsSet).sort().map(domain => ({
+      label: domain,
+      value: domain,
+      icon: Globe,
+    }));
+  }, [accounts]);
+
+  const hostOptions = useMemo(() => {
+    const hostsSet = new Set<string>();
+    accounts.forEach(account => {
+      if (account.host) {
+        hostsSet.add(account.host);
+      } else {
+        hostsSet.add('Auto-detected');
+      }
+    });
+    return Array.from(hostsSet).sort().map(host => ({
+      label: host,
+      value: host,
+      icon: Network,
+    }));
+  }, [accounts]);
+
+  // Filter accounts based on search query and filters
+  const filteredAccounts = useMemo(() => {
+    return accounts.filter((acc) => {
+      // Search filter
+      const matchesSearch = !accountSearchQuery.trim() || (() => {
+        const query = accountSearchQuery.toLowerCase();
+        const matchesEmail = acc.email.toLowerCase().includes(query);
+        const matchesName = acc.name?.toLowerCase().includes(query);
+        const matchesTags = acc.tags?.some(tag => tag.toLowerCase().includes(query));
+        const matchesHost = acc.host?.toLowerCase().includes(query);
+        const matchesSmtpHost = acc.smtpHost?.toLowerCase().includes(query);
+        return matchesEmail || matchesName || matchesTags || matchesHost || matchesSmtpHost;
+      })();
+
+      // Tag filter
+      const matchesTags = selectedTags.length === 0 || 
+        (acc.tags?.some(tag => selectedTags.includes(tag)) ?? false);
+
+      // Domain filter
+      const accountDomain = acc.email.split('@')[1]?.toLowerCase();
+      const matchesDomain = selectedDomains.length === 0 || 
+        (accountDomain && selectedDomains.includes(accountDomain));
+
+      // Host filter
+      const accountHost = acc.host || 'Auto-detected';
+      const matchesHost = selectedHosts.length === 0 || 
+        selectedHosts.includes(accountHost);
+
+      return matchesSearch && matchesTags && matchesDomain && matchesHost;
+    });
+  }, [accounts, accountSearchQuery, selectedTags, selectedDomains, selectedHosts]);
+
+  // Check if any filters are active
+  const hasActiveFilters = selectedTags.length > 0 || selectedDomains.length > 0 || selectedHosts.length > 0;
+
+  const clearFilters = () => {
+    setSelectedTags([]);
+    setSelectedDomains([]);
+    setSelectedHosts([]);
+  };
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)]">
@@ -279,25 +376,109 @@ export default function AccountView({ account, accounts, onBack, onAccountChange
         <div className="w-72 border-r pr-6 flex flex-col overflow-hidden">
           <div className="text-xs font-semibold text-muted-foreground mb-2 px-2">Accounts</div>
           
-          {/* Search Bar */}
-          <div className="relative mb-3 px-2">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input
-              type="text"
-              placeholder="Search accounts..."
-              value={accountSearchQuery}
-              onChange={(e) => setAccountSearchQuery(e.target.value)}
-              className="pl-9 pr-8 h-8 text-xs"
-            />
-            {accountSearchQuery && (
-              <button
-                type="button"
-                onClick={() => setAccountSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+          {/* Search Bar and Filter */}
+          <div className="mb-3 px-2 flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Search accounts..."
+                value={accountSearchQuery}
+                onChange={(e) => setAccountSearchQuery(e.target.value)}
+                className="pl-9 pr-8 h-8 text-xs"
+              />
+              {accountSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setAccountSearchQuery('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            
+            {/* Filter Button */}
+            <Popover open={isFilterOpen} onOpenChange={setIsFilterOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant={hasActiveFilters ? "default" : "outline"}
+                  size="sm"
+                  className={cn(
+                    "h-8 px-2 shrink-0",
+                    hasActiveFilters && "bg-primary text-primary-foreground"
+                  )}
+                >
+                  <Filter className="h-3.5 w-3.5" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-80 p-4" align="start">
+                <div className="space-y-4 w-full">
+                  <div className="flex items-center justify-between w-full">
+                    <h4 className="font-semibold text-sm">Filter Accounts</h4>
+                    {hasActiveFilters && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={clearFilters}
+                        className="h-7 px-2 text-xs"
+                      >
+                        <X className="h-3 w-3 mr-1.5" />
+                        Clear
+                      </Button>
+                    )}
+                  </div>
+                  
+                  {/* Tags Filter */}
+                  {tagOptions.length > 0 && (
+                    <div className="space-y-2 w-full">
+                      <Label className="text-xs text-muted-foreground">Tags</Label>
+                      <MultiSelect
+                        options={tagOptions}
+                        onValueChange={setSelectedTags}
+                        defaultValue={selectedTags}
+                        placeholder="Select tags..."
+                        maxCount={2}
+                        className="w-full"
+                        autoSize={false}
+                      />
+                    </div>
+                  )}
+
+                  {/* Domains Filter */}
+                  {domainOptions.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground">Domains</Label>
+                      <MultiSelect
+                        options={domainOptions}
+                        onValueChange={setSelectedDomains}
+                        defaultValue={selectedDomains}
+                        placeholder="Select domains..."
+                        maxCount={2}
+                        className="w-full"
+                        autoSize={false}
+                      />
+                    </div>
+                  )}
+
+                  {/* IMAP Hosts Filter */}
+                  {hostOptions.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground">IMAP Hosts</Label>
+                      <MultiSelect
+                        options={hostOptions}
+                        onValueChange={setSelectedHosts}
+                        defaultValue={selectedHosts}
+                        placeholder="Select hosts..."
+                        maxCount={2}
+                        className="w-full"
+                        autoSize={false}
+                      />
+                    </div>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
