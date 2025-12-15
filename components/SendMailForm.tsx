@@ -4,31 +4,37 @@
  * Component for sending emails via SMTP
  */
 
-import { useState } from 'react';
-import { useApp } from '@/lib/context';
-import { SendMailRequest } from '@/lib/types';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Textarea } from '@/components/ui/textarea';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Check, ChevronsUpDown } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { useApp } from '@/lib/context';
+import { SendMailRequest } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Check, ChevronsUpDown, X } from 'lucide-react';
+import { useState } from 'react';
+import { useLocalStorage } from 'usehooks-ts';
 
 export default function SendMailForm() {
   const { accounts, getDecryptedCreds, passphrase } = useApp();
-  const [fromAccount, setFromAccount] = useState('');
-  const [to, setTo] = useState('');
-  const [subject, setSubject] = useState('');
-  const [html, setHtml] = useState('');
+  const [fromAccount, setFromAccount] = useLocalStorage('send-mail-from-account', '', { initializeWithValue: false });
+  const [to, setTo] = useLocalStorage("send-mail-to", '', { initializeWithValue: false });
+  const [subject, setSubject] = useLocalStorage('send-mail-subject', '', { initializeWithValue: false });
+  const [html, setHtml] = useLocalStorage('send-mail-content', '', { initializeWithValue: false });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [accountPopoverOpen, setAccountPopoverOpen] = useState(false);
+
+  const handleClear = () => {
+    setTo('');
+    setSubject('');
+    setHtml('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,9 +111,7 @@ export default function SendMailForm() {
       }
 
       setSuccess(true);
-      setTo('');
-      setSubject('');
-      setHtml('');
+      // setTo(''); // Only clear "To" field after sending
       setTimeout(() => setSuccess(false), 3000);
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to send email';
@@ -131,6 +135,7 @@ export default function SendMailForm() {
     }
     return `smtp.${domain || 'localhost'}`;
   }
+
 
   return (
     <div className="flex flex-col h-[calc(100vh-8rem)]">
@@ -262,6 +267,7 @@ export default function SendMailForm() {
                 onChange={(e) => setSubject(e.target.value)}
                 required
                 className="flex-1 h-8"
+                placeholder="Subject"
               />
               <Button type="submit" disabled={loading} size="sm" className="shrink-0 h-8">
                 {loading ? 'Sending...' : 'Send'}
@@ -272,9 +278,22 @@ export default function SendMailForm() {
           <div className="flex-1 flex flex-col space-y-2 min-h-0">
             <div className="flex items-center justify-between">
               <Label htmlFor="htmlBody">Email Body</Label>
-              <p className="text-xs text-muted-foreground">
-                Lines wrapped in &lt;p&gt; tags. Empty lines become &lt;br&gt;
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="text-xs text-muted-foreground">
+                  Lines wrapped in &lt;p&gt; tags. Empty lines become &lt;br&gt;
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClear}
+                  className="h-7 text-xs"
+                  title="Clear form"
+                >
+                  <X className="h-3.5 w-3.5 mr-1" />
+                  Clear
+                </Button>
+              </div>
             </div>
             <Textarea
               id="htmlBody"
